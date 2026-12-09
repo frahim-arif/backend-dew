@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const Appointment = require("../models/Appointment");
@@ -12,37 +13,45 @@ const {
 } = require("../utils/sendEmail");
 
 // ==================================================
-// FORMAT DATE
-// YYYY-MM-DD
+// HELPERS
 // ==================================================
-const formatDate = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
 
-  return `${year}-${month}-${day}`;
-};
+const normalizeText = (value = "") =>
+  String(value).trim().toLowerCase();
 
-// ==================================================
-// GET TODAY DATE
-// India timezone ke according
-// ==================================================
-const getTodayDate = () => {
-  return new Intl.DateTimeFormat("en-CA", {
+const getTodayDate = () =>
+  new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
   }).format(new Date());
+
+const isValidDate = (date) => {
+  if (typeof date !== "string") return false;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
 };
 
-// ==================================================
-// DEPARTMENT COMPARE HELPER
-// ==================================================
-const normalizeText = (value = "") => {
-  return String(value).trim().toLowerCase();
+const sendEmailSafely = async (emailFunction, appointment, label) => {
+  try {
+    await emailFunction(appointment);
+    console.log(`Email sent: ${label}`);
+  } catch (error) {
+    console.error(`${label} Email Error:`, error.message);
+  }
 };
 
 // ==================================================
 // CREATE APPOINTMENT
 // ==================================================
+
 exports.createAppointment = async (req, res) => {
   try {
     const {
@@ -59,9 +68,7 @@ exports.createAppointment = async (req, res) => {
       message,
     } = req.body;
 
-    // ==================================================
     // REQUIRED FIELDS
-    // ==================================================
     if (
       !name?.trim() ||
       !phone?.trim() ||
@@ -77,19 +84,30 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
     // PHONE VALIDATION
-    // ==================================================
-    if (!/^[0-9]{10}$/.test(phone.trim())) {
+    const cleanPhone = phone.trim();
+
+    if (!/^[0-9]{10}$/.test(cleanPhone)) {
       return res.status(400).json({
         success: false,
         message: "Please enter a valid 10 digit mobile number",
       });
     }
 
-    // ==================================================
+    // EMAIL VALIDATION
+    const cleanEmail = email?.trim().toLowerCase() || "";
+
+    if (
+      cleanEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address",
+      });
+    }
+
     // DOCTOR ID VALIDATION
-    // ==================================================
     if (!mongoose.Types.ObjectId.isValid(doctorId)) {
       return res.status(400).json({
         success: false,
@@ -97,17 +115,15 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
     // DATE VALIDATION
-    //
-    // Aaj allowed
-    // Kal allowed
-    // Future allowed
-    // Past date NOT allowed
-    // ==================================================
-    const todayDate = getTodayDate();
+    if (!isValidDate(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid appointment date. Use YYYY-MM-DD format.",
+      });
+    }
 
-    if (date < todayDate) {
+    if (date < getTodayDate()) {
       return res.status(400).json({
         success: false,
         message:
@@ -115,9 +131,23 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
-    // MONGODB SE DOCTOR CHECK
-    // ==================================================
+    // AGE VALIDATION
+    if (age !== undefined && age !== null && String(age).trim() !== "") {
+      const numericAge = Number(age);
+
+      if (
+        !Number.isInteger(numericAge) ||
+        numericAge < 1 ||
+        numericAge > 120
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter a valid age between 1 and 120",
+        });
+      }
+    }
+
+    // FIND DOCTOR
     const selectedDoctor = await Doctor.findById(doctorId);
 
     if (!selectedDoctor) {
@@ -127,9 +157,7 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
     // ACTIVE DOCTOR CHECK
-    // ==================================================
     if (selectedDoctor.status !== "Active") {
       return res.status(400).json({
         success: false,
@@ -137,12 +165,9 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
     // DOCTOR NAME CHECK
-    // ==================================================
     if (
-      normalizeText(selectedDoctor.name) !==
-      normalizeText(doctor)
+      normalizeText(selectedDoctor.name) !== normalizeText(doctor)
     ) {
       return res.status(400).json({
         success: false,
@@ -150,9 +175,7 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
-    // DEPARTMENT-WISE DOCTOR VALIDATION
-    // ==================================================
+    // DEPARTMENT CHECK
     if (
       normalizeText(selectedDoctor.department) !==
       normalizeText(department)
@@ -163,145 +186,124 @@ exports.createAppointment = async (req, res) => {
       });
     }
 
-    // ==================================================
-    // AGE VALIDATION
-    // ==================================================
-    if (age) {
-      const numericAge = Number(age);
-
-      if (
-        Number.isNaN(numericAge) ||
-        numericAge < 1 ||
-        numericAge > 120
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Please enter a valid age",
-        });
-      }
-    }
-
-    // ==================================================
     // CREATE APPOINTMENT
-    // ==================================================
     const appointment = await Appointment.create({
       name: name.trim(),
-      phone: phone.trim(),
-      email: email?.trim() || "",
+      phone: cleanPhone,
+      email: cleanEmail,
       age: age ? String(age).trim() : "",
       gender: gender?.trim() || "",
-
       department: selectedDoctor.department,
-
       date,
-
-      // Time frontend se aa raha hai
       time: time?.trim() || "",
-
       doctor: selectedDoctor.name,
-
       doctorId: selectedDoctor._id,
-
       message: message?.trim() || "",
-
       status: "Pending",
     });
 
-    // ==================================================
     // HOSPITAL EMAIL
-    // ==================================================
-    try {
-      await sendHospitalEmail(appointment);
+    await sendEmailSafely(
+      sendHospitalEmail,
+      appointment,
+      "Hospital appointment"
+    );
 
-      console.log("✅ Hospital email sent");
-    } catch (error) {
-      console.log(
-        "❌ Hospital Email Error:",
-        error.message
+    // PATIENT EMAIL
+    if (appointment.email) {
+      await sendEmailSafely(
+        sendPatientEmail,
+        appointment,
+        "Patient appointment"
       );
     }
 
-    // ==================================================
-    // PATIENT EMAIL
-    // Sirf email available hone par
-    // ==================================================
-    if (appointment.email) {
-      try {
-        await sendPatientEmail(appointment);
-
-        console.log("✅ Patient email sent");
-      } catch (error) {
-        console.log(
-          "❌ Patient Email Error:",
-          error.message
-        );
-      }
-    }
-
-    // ==================================================
-    // SUCCESS RESPONSE
-    // ==================================================
     return res.status(201).json({
       success: true,
       message: "Appointment booked successfully",
       data: appointment,
     });
   } catch (error) {
-    console.error(
-      "Appointment Error:",
-      error
-    );
+    console.error("Create Appointment Error:", error);
 
     return res.status(500).json({
       success: false,
-      message:
-        "Server error while booking appointment",
+      message: "Server error while booking appointment",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
 
 // ==================================================
 // GET ALL APPOINTMENTS
+// ADMIN APPOINTMENTS + RAZORPAY DETAILS
 // ==================================================
+
 exports.getAppointments = async (req, res) => {
   try {
     const appointments = await Appointment.find()
+      .select(
+        [
+          "name",
+          "phone",
+          "email",
+          "age",
+          "gender",
+          "department",
+          "date",
+          "time",
+          "doctor",
+          "doctorId",
+          "message",
+          "status",
+          "paymentStatus",
+          "paymentAmount",
+          "paymentFailureReason",
+          "razorpayOrderId",
+          "razorpayPaymentId",
+          "razorpaySignature",
+          "paidAt",
+          "createdAt",
+          "updatedAt",
+        ].join(" ")
+      )
       .populate(
         "doctorId",
         "name specialist department qualification image status"
       )
-      .sort({
-        createdAt: -1,
-      });
+      .sort({ createdAt: -1 })
+      .lean();
 
-    return res.json({
+    return res.status(200).json({
       success: true,
       count: appointments.length,
       data: appointments,
     });
   } catch (error) {
-    console.error(
-      "Get Appointments Error:",
-      error
-    );
+    console.error("Get Appointments Error:", error);
 
     return res.status(500).json({
       success: false,
-      message:
-        "Server error while fetching appointments",
+      message: "Server error while fetching appointments",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
 
 // ==================================================
-// UPDATE STATUS + SEND EMAIL
+// UPDATE APPOINTMENT STATUS + SEND EMAIL
 // ==================================================
-exports.updateAppointmentStatus = async (
-  req,
-  res
-) => {
+
+exports.updateAppointmentStatus = async (req, res) => {
   try {
     const { status } = req.body;
+    const { id } = req.params;
 
     const allowedStatus = [
       "Pending",
@@ -310,23 +312,24 @@ exports.updateAppointmentStatus = async (
       "Completed",
     ];
 
-    // ==================================================
-    // STATUS VALIDATION
-    // ==================================================
-    if (!allowedStatus.includes(status)) {
+    // ID VALIDATION
+    if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid status",
+        message: "Invalid appointment ID",
       });
     }
 
-    // ==================================================
+    // STATUS VALIDATION
+    if (!allowedStatus.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid appointment status",
+      });
+    }
+
     // FIND APPOINTMENT
-    // ==================================================
-    const appointment =
-      await Appointment.findById(
-        req.params.id
-      );
+    const appointment = await Appointment.findById(id);
 
     if (!appointment) {
       return res.status(404).json({
@@ -335,76 +338,52 @@ exports.updateAppointmentStatus = async (
       });
     }
 
-    // ==================================================
     // UPDATE STATUS
-    // ==================================================
     appointment.status = status;
-
     await appointment.save();
 
-    // ==================================================
-    // EMAIL SIRF PATIENT EMAIL HO TAB
-    // ==================================================
+    // SEND EMAIL
     if (appointment.email) {
-      try {
-        // CONFIRMED
-        if (status === "Confirmed") {
-          await sendConfirmationEmail(
-            appointment
-          );
+      if (status === "Confirmed") {
+        await sendEmailSafely(
+          sendConfirmationEmail,
+          appointment,
+          "Confirmation"
+        );
+      }
 
-          console.log(
-            "✅ Confirmation email sent"
-          );
-        }
+      if (status === "Completed") {
+        await sendEmailSafely(
+          sendCompletedEmail,
+          appointment,
+          "Completed"
+        );
+      }
 
-        // COMPLETED
-        if (status === "Completed") {
-          await sendCompletedEmail(
-            appointment
-          );
-
-          console.log(
-            "✅ Completed email sent"
-          );
-        }
-
-        // CANCELLED
-        if (status === "Cancelled") {
-          await sendCancelledEmail(
-            appointment
-          );
-
-          console.log(
-            "✅ Cancelled email sent"
-          );
-        }
-      } catch (emailError) {
-        console.log(
-          "❌ Status Email Error:",
-          emailError.message
+      if (status === "Cancelled") {
+        await sendEmailSafely(
+          sendCancelledEmail,
+          appointment,
+          "Cancelled"
         );
       }
     }
 
-    // ==================================================
-    // SUCCESS
-    // ==================================================
-    return res.json({
+    return res.status(200).json({
       success: true,
       message: `Appointment ${status.toLowerCase()} successfully`,
       data: appointment,
     });
   } catch (error) {
-    console.error(
-      "Update Status Error:",
-      error
-    );
+    console.error("Update Appointment Status Error:", error);
 
     return res.status(500).json({
       success: false,
-      message:
-        "Server error while updating appointment",
+      message: "Server error while updating appointment",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
@@ -412,15 +391,19 @@ exports.updateAppointmentStatus = async (
 // ==================================================
 // DELETE APPOINTMENT
 // ==================================================
-exports.deleteAppointment = async (
-  req,
-  res
-) => {
+
+exports.deleteAppointment = async (req, res) => {
   try {
-    const appointment =
-      await Appointment.findByIdAndDelete(
-        req.params.id
-      );
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid appointment ID",
+      });
+    }
+
+    const appointment = await Appointment.findByIdAndDelete(id);
 
     if (!appointment) {
       return res.status(404).json({
@@ -429,21 +412,20 @@ exports.deleteAppointment = async (
       });
     }
 
-    return res.json({
+    return res.status(200).json({
       success: true,
-      message:
-        "Appointment deleted successfully",
+      message: "Appointment deleted successfully",
     });
   } catch (error) {
-    console.error(
-      "Delete Appointment Error:",
-      error
-    );
+    console.error("Delete Appointment Error:", error);
 
     return res.status(500).json({
       success: false,
-      message:
-        "Server error while deleting appointment",
+      message: "Server error while deleting appointment",
+      error:
+        process.env.NODE_ENV === "development"
+          ? error.message
+          : undefined,
     });
   }
 };
