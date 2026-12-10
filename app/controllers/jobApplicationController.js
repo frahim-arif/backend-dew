@@ -12,6 +12,7 @@ exports.createJobApplication = async (req, res) => {
       emailAddress,
       address,
       highestQualification,
+      boardUniversity,
       highestPassing,
       professionalQualifications,
       employmentStatus,
@@ -26,6 +27,7 @@ exports.createJobApplication = async (req, res) => {
       !mobileNumber ||
       !address ||
       !highestQualification ||
+      !boardUniversity ||
       !highestPassing ||
       !employmentStatus
     ) {
@@ -42,22 +44,35 @@ exports.createJobApplication = async (req, res) => {
       });
     }
 
+    if (!["Fresher", "Experienced"].includes(employmentStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid employment status.",
+      });
+    }
+
     const application = await JobApplication.create({
       applyFor,
       applyBranch,
       applicantName,
       mobileNumber,
-      emailAddress,
+      emailAddress: emailAddress || "",
       address,
       highestQualification,
+      boardUniversity,
       highestPassing,
-      professionalQualifications:
-        Array.isArray(professionalQualifications)
-          ? professionalQualifications
-          : [],
+
+      professionalQualifications: Array.isArray(professionalQualifications)
+        ? professionalQualifications
+        : [],
+
       employmentStatus,
-      experience,
-      workPlaces: Array.isArray(workPlaces) ? workPlaces : [],
+      experience: employmentStatus === "Experienced" ? experience || "" : "",
+
+      workPlaces:
+        employmentStatus === "Experienced" && Array.isArray(workPlaces)
+          ? workPlaces
+          : [],
     });
 
     return res.status(201).json({

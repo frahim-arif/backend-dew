@@ -60,6 +60,7 @@ exports.createAppointment = async (req, res) => {
       email,
       age,
       gender,
+      address,
       department,
       date,
       time,
@@ -68,10 +69,12 @@ exports.createAppointment = async (req, res) => {
       message,
     } = req.body;
 
-    // REQUIRED FIELDS
+    // REQUIRED FIELD VALIDATION
+
     if (
       !name?.trim() ||
       !phone?.trim() ||
+      !address?.trim() ||
       !department?.trim() ||
       !date ||
       !doctor?.trim() ||
@@ -80,11 +83,23 @@ exports.createAppointment = async (req, res) => {
       return res.status(400).json({
         success: false,
         message:
-          "Name, phone, department, date, doctor and doctorId are required",
+          "Name, phone, address, department, date, doctor and doctorId are required",
+      });
+    }
+
+    // CLEAN ADDRESS
+
+    const cleanAddress = address.trim();
+
+    if (cleanAddress.length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: "Address cannot exceed 500 characters",
       });
     }
 
     // PHONE VALIDATION
+
     const cleanPhone = phone.trim();
 
     if (!/^[0-9]{10}$/.test(cleanPhone)) {
@@ -95,6 +110,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // EMAIL VALIDATION
+
     const cleanEmail = email?.trim().toLowerCase() || "";
 
     if (
@@ -108,6 +124,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // DOCTOR ID VALIDATION
+
     if (!mongoose.Types.ObjectId.isValid(doctorId)) {
       return res.status(400).json({
         success: false,
@@ -116,6 +133,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // DATE VALIDATION
+
     if (!isValidDate(date)) {
       return res.status(400).json({
         success: false,
@@ -132,6 +150,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // AGE VALIDATION
+
     if (age !== undefined && age !== null && String(age).trim() !== "") {
       const numericAge = Number(age);
 
@@ -148,6 +167,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // FIND DOCTOR
+
     const selectedDoctor = await Doctor.findById(doctorId);
 
     if (!selectedDoctor) {
@@ -158,6 +178,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // ACTIVE DOCTOR CHECK
+
     if (selectedDoctor.status !== "Active") {
       return res.status(400).json({
         success: false,
@@ -166,6 +187,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // DOCTOR NAME CHECK
+
     if (
       normalizeText(selectedDoctor.name) !== normalizeText(doctor)
     ) {
@@ -176,6 +198,7 @@ exports.createAppointment = async (req, res) => {
     }
 
     // DEPARTMENT CHECK
+
     if (
       normalizeText(selectedDoctor.department) !==
       normalizeText(department)
@@ -187,12 +210,14 @@ exports.createAppointment = async (req, res) => {
     }
 
     // CREATE APPOINTMENT
+
     const appointment = await Appointment.create({
       name: name.trim(),
       phone: cleanPhone,
       email: cleanEmail,
       age: age ? String(age).trim() : "",
       gender: gender?.trim() || "",
+      address: cleanAddress,
       department: selectedDoctor.department,
       date,
       time: time?.trim() || "",
@@ -203,6 +228,7 @@ exports.createAppointment = async (req, res) => {
     });
 
     // HOSPITAL EMAIL
+
     await sendEmailSafely(
       sendHospitalEmail,
       appointment,
@@ -210,6 +236,7 @@ exports.createAppointment = async (req, res) => {
     );
 
     // PATIENT EMAIL
+
     if (appointment.email) {
       await sendEmailSafely(
         sendPatientEmail,
@@ -239,7 +266,7 @@ exports.createAppointment = async (req, res) => {
 
 // ==================================================
 // GET ALL APPOINTMENTS
-// ADMIN APPOINTMENTS + RAZORPAY DETAILS
+// ADMIN APPOINTMENTS + ADDRESS + RAZORPAY DETAILS
 // ==================================================
 
 exports.getAppointments = async (req, res) => {
@@ -252,6 +279,7 @@ exports.getAppointments = async (req, res) => {
           "email",
           "age",
           "gender",
+          "address",
           "department",
           "date",
           "time",
@@ -313,6 +341,7 @@ exports.updateAppointmentStatus = async (req, res) => {
     ];
 
     // ID VALIDATION
+
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
@@ -321,6 +350,7 @@ exports.updateAppointmentStatus = async (req, res) => {
     }
 
     // STATUS VALIDATION
+
     if (!allowedStatus.includes(status)) {
       return res.status(400).json({
         success: false,
@@ -329,6 +359,7 @@ exports.updateAppointmentStatus = async (req, res) => {
     }
 
     // FIND APPOINTMENT
+
     const appointment = await Appointment.findById(id);
 
     if (!appointment) {
@@ -339,10 +370,12 @@ exports.updateAppointmentStatus = async (req, res) => {
     }
 
     // UPDATE STATUS
+
     appointment.status = status;
     await appointment.save();
 
     // SEND EMAIL
+
     if (appointment.email) {
       if (status === "Confirmed") {
         await sendEmailSafely(

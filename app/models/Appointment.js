@@ -9,16 +9,16 @@ const appointmentSchema = new mongoose.Schema(
 
     name: {
       type: String,
-      required: true,
+      required: [true, "Patient name is required."],
       trim: true,
-      maxlength: 100,
+      maxlength: [100, "Patient name cannot exceed 100 characters."],
     },
 
     phone: {
       type: String,
-      required: true,
+      required: [true, "Mobile number is required."],
       trim: true,
-      match: /^[0-9]{10}$/,
+      match: [/^[0-9]{10}$/, "Please enter a valid 10-digit mobile number."],
     },
 
     email: {
@@ -26,6 +26,7 @@ const appointmentSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
       default: "",
+      maxlength: 150,
     },
 
     age: {
@@ -38,6 +39,21 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: "",
+      enum: {
+        values: ["", "Male", "Female", "Other"],
+        message: "Invalid gender.",
+      },
+    },
+
+    // ==========================================
+    // PATIENT ADDRESS
+    // ==========================================
+
+    address: {
+      type: String,
+      required: [true, "Patient address is required."],
+      trim: true,
+      maxlength: [500, "Address cannot exceed 500 characters."],
     },
 
     // ==========================================
@@ -46,15 +62,15 @@ const appointmentSchema = new mongoose.Schema(
 
     department: {
       type: String,
-      required: true,
+      required: [true, "Department is required."],
       trim: true,
     },
 
     date: {
       type: String,
-      required: true,
+      required: [true, "Appointment date is required."],
       trim: true,
-      match: /^\d{4}-\d{2}-\d{2}$/,
+      match: [/^\d{4}-\d{2}-\d{2}$/, "Invalid appointment date format."],
     },
 
     time: {
@@ -65,14 +81,14 @@ const appointmentSchema = new mongoose.Schema(
 
     doctor: {
       type: String,
-      required: true,
+      required: [true, "Doctor name is required."],
       trim: true,
     },
 
     doctorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Doctor",
-      required: true,
+      required: [true, "Doctor ID is required."],
       index: true,
     },
 
@@ -80,15 +96,9 @@ const appointmentSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: "",
-      maxlength: 2000,
+      maxlength: [2000, "Message cannot exceed 2000 characters."],
     },
 
-    address: {
-  type: String,
-  trim: true,
-  required: true,
-  maxlength: 500,
-},
     // ==========================================
     // APPOINTMENT STATUS
     // ==========================================
@@ -178,14 +188,21 @@ const appointmentSchema = new mongoose.Schema(
 // ==========================================
 
 appointmentSchema.index({ createdAt: -1 });
-appointmentSchema.index({ date: 1, doctorId: 1 });
-appointmentSchema.index({ paymentStatus: 1, createdAt: -1 });
+
+appointmentSchema.index({
+  date: 1,
+  doctorId: 1,
+});
+
+appointmentSchema.index({
+  paymentStatus: 1,
+  createdAt: -1,
+});
 
 // ==========================================
 // MODEL
 // ==========================================
 
-module.exports = mongoose.model(
-  "Appointment",
-  appointmentSchema
-);
+module.exports =
+  mongoose.models.Appointment ||
+  mongoose.model("Appointment", appointmentSchema);

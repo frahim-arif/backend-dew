@@ -51,6 +51,12 @@ const jobApplicationSchema = new mongoose.Schema(
       trim: true,
     },
 
+    boardUniversity: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+
     highestPassing: {
       type: String,
       required: true,
@@ -60,6 +66,7 @@ const jobApplicationSchema = new mongoose.Schema(
     professionalQualifications: [
       {
         qualification: String,
+        boardUniversityCollegeInstitute: String,
         yearOfPassing: String,
       },
     ],
@@ -78,8 +85,9 @@ const jobApplicationSchema = new mongoose.Schema(
     workPlaces: [
       {
         workplace: String,
-        fromYear: String,
-        toYear: String,
+        designation: String,
+        fromDate: String,
+        toDate: String,
       },
     ],
 
