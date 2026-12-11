@@ -145,6 +145,33 @@ const appointmentSchema = new mongoose.Schema(
       min: 0,
     },
 
+
+
+    // ==========================================
+// CONFIRMATION DETAILS
+// ==========================================
+
+confirmationRemark: {
+  type: String,
+  trim: true,
+  default: "",
+  maxlength: 1000,
+},
+
+confirmedAt: {
+  type: Date,
+  default: null,
+},
+
+// ==========================================
+// APPOINTMENT FEE
+// ==========================================
+
+appointmentFee: {
+  type: Number,
+  default: 500,
+  min: 0,
+},
     // ==========================================
     // RAZORPAY DETAILS
     // ==========================================

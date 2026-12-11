@@ -5,25 +5,22 @@ const {
   createAppointment,
   getAppointments,
   updateAppointmentStatus,
+  editAppointment,
   deleteAppointment,
 } = require("../controllers/appointmentController");
 
 const router = express.Router();
 
-// ==========================================
-// APPOINTMENT ROUTES
-// ==========================================
-
-// Create new appointment
 router.post("/", createAppointment);
 
-// Get all appointments (Admin)
 router.get("/", getAppointments);
 
-// Update appointment status
+// Edit appointment
+router.put("/:id", editAppointment);
+
+// Confirm / Cancel / Complete
 router.put("/:id/status", updateAppointmentStatus);
 
-// Delete appointment
 router.delete("/:id", deleteAppointment);
 
 module.exports = router;
